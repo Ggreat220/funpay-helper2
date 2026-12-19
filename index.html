@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Помощник FunPay</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="description" content="Личный помощник продавца: напоминалка о поднятии лотов с настраиваемым интервалом, шаблоны описаний и ответов с копированием, перевод описаний через Google Переводчик, калькулятор цены с комиссией и учёт заказов. Не подключается к аккаунту и сайту, данные хранятся в браузере. Светлая и тёмная тема, рассчитано на телефон.">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style>
+<style>
+/* Layout: one narrow column; five tabs in a scrolling row; each tab is a stack of panels. Teal on green-tinted neutrals. */
+:root {
+  --bg: #f2f5f4; --surface: #ffffff; --surface2: #e8eeec; --fg: #14201e; --muted: #5a6b68;
+  --line: #d3dcd9; --accent: #0f766e; --accent-fg: #ffffff; --ok: #16794a; --warn: #b45309; --bad: #b42318; --ring-bg: #b42318;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-head: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1514; --surface: #162120; --surface2: #1e2c2a; --fg: #e6efed; --muted: #94a8a4;
+    --line: #2b3d3a; --accent: #4fd1c0; --accent-fg: #06201c; --ok: #5fd39a; --warn: #f0b35a; --bad: #ff8a80; --ring-bg: #8f1d14;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1514; --surface: #162120; --surface2: #1e2c2a; --fg: #e6efed; --muted: #94a8a4;
+  --line: #2b3d3a; --accent: #4fd1c0; --accent-fg: #06201c; --ok: #5fd39a; --warn: #f0b35a; --bad: #ff8a80; --ring-bg: #8f1d14;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 40px;
+}
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-family: var(--font-head); font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-family: var(--font-head); font-size: 1.1rem; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.sub { color: var(--muted); font-size: 0.9rem; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.tab { flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-weight: 500;
+  padding: 9px 14px; border-radius: 10px; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.panel { display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.row > * { min-width: 0; }
+.grow { flex: 1 1 140px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+input, select, textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; min-width: 0; }
+textarea { min-height: 110px; resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--surface2); color: var(--fg); padding: 9px 14px; border-radius: 9px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn.danger { color: var(--bad); }
+.btn.sm { padding: 6px 10px; font-size: 0.85rem; font-weight: 500; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font: inherit; font-size: 0.85rem; border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 5px 11px; border-radius: 99px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.timer { font-family: var(--font-head); font-weight: 700; font-size: clamp(2.4rem, 13vw, 3.4rem); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; line-height: 1.1; }
+.timer.due { color: var(--bad); }
+.state { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+.state.due { color: var(--bad); }
+.state.on { color: var(--ok); }
+.pill { font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--surface2); color: var(--muted); }
+.note { font-size: 0.85rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; }
+.tpl { white-space: pre-wrap; word-break: break-word; font-size: 0.92rem; max-height: 6.5em; overflow: hidden; }
+.tpl.open { max-height: none; }
+.head { display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.stat b { display: block; font-family: var(--font-head); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 0.78rem; color: var(--muted); }
+.result { font-family: var(--font-head); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.order { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.order .meta { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pos { color: var(--ok); } .neg { color: var(--bad); }
+
+.tm-time { font-family: var(--font-head); font-weight: 700; font-size: 2.2rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tm-time.due { color: var(--bad); }
+.ring { position: fixed; inset: 0; z-index: 20; background: var(--ring-bg); color: #fff; display: flex; flex-direction: column; justify-content: center; gap: 14px;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); overflow: auto; }
+.ring h2 { color: #fff; font-size: 1.6rem; }
+.ring .item { background: rgba(255,255,255,.14); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ring .item b { font-size: 1.15rem; }
+.ring .btn { background: #fff; color: #14201e; border-color: #fff; font-size: 1.05rem; padding: 14px; flex: 1 1 140px; }
+input[type=range] { padding: 0; accent-color: var(--accent); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg);
+  padding: 9px 16px; border-radius: 99px; font-size: 0.9rem; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; max-width: calc(100vw - 32px); }
+.toast.show { opacity: 1; }
+.empty { color: var(--muted); text-align: center; padding: 18px 8px; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Помощник FunPay</h1>
+    <p class="sub">Работает сам по себе: к аккаунту и сайту не подключается. Данные хранятся только в этом браузере.</p>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <!-- Таймеры -->
+  <section class="panel" id="p-rem" role="tabpanel" hidden>
+    <div id="tmList" class="panel"></div>
+    <div class="card">
+      <h2>Новый таймер</h2>
+      <label for="nName">Название
+        <input id="nName" type="text" maxlength="40" placeholder="Например: Поднять лоты">
+      </label>
+      <div class="row">
+        <label class="grow" for="nVal">Интервал
+          <input id="nVal" type="number" inputmode="decimal" min="1" step="any" value="4">
+        </label>
+        <label class="grow" for="nUnit">Единица
+          <select id="nUnit"><option value="1">минут</option><option value="60" selected>часов</option></select>
+        </label>
+      </div>
+      <div class="chips" id="nPresets"></div>
+      <label style="flex-direction:row;align-items:center;gap:8px;font-size:.92rem;color:var(--fg)" for="nRepeat">
+        <input id="nRepeat" type="checkbox" style="width:auto" checked> Запускать заново после выключения сигнала
+      </label>
+      <button class="btn primary" id="nAdd" type="button">Добавить и запустить</button>
+    </div>
+    <div class="card">
+      <h2>Сигнал</h2>
+      <label for="sVol">Громкость: <span id="sVolV"></span>
+        <input id="sVol" type="range" min="10" max="100" step="5">
+      </label>
+      <div class="row">
+        <label class="grow" for="sTone">Звук
+          <select id="sTone">
+            <option value="alarm">Будильник (резкие гудки)</option>
+            <option value="siren">Сирена</option>
+            <option value="bell">Звонок</option>
+            <option value="radar">Радар (частые сигналы)</option>
+          </select>
+        </label>
+        <label class="grow" for="sMax">Автовыключение звука
+          <select id="sMax">
+            <option value="0">Никогда, пока не выключу</option>
+            <option value="1">Через 1 минуту</option>
+            <option value="5">Через 5 минут</option>
+            <option value="10">Через 10 минут</option>
+            <option value="30">Через 30 минут</option>
+          </select>
+        </label>
+      </div>
+      <label style="flex-direction:row;align-items:center;gap:8px;font-size:.92rem;color:var(--fg)" for="sVib">
+        <input id="sVib" type="checkbox" style="width:auto"> Вибрация
+      </label>
+      <button class="btn" id="sTest" type="button">Проверить звук (3 секунды)</button>
+      <p class="note">Громкость нельзя сделать выше, чем стоит на самом телефоне: сначала поставьте громкость мультимедиа на максимум.</p>
+    </div>
+    <div class="card">
+      <h2>Работа в фоне</h2>
+      <div class="row">
+        <button class="btn" id="rNotif" type="button">Разрешить уведомления</button>
+        <button class="btn" id="rWake" type="button">Не гасить экран: выкл</button>
+        <button class="btn" id="rKeep" type="button">Удержание в фоне: выкл</button>
+      </div>
+      <p class="note">Страница звонит, только пока телефон её не заморозил: экран включён и приложение открыто, либо «Удержание» помогло ей остаться активной (это пробный режим без гарантии). Чтобы звонило при закрытом приложении, у каждого таймера нажмите «В Часы телефона»: так создаётся системный таймер, который звонит всегда, пока вы его не выключите.</p>
+      <a class="btn" href="https://funpay.com/" target="_blank" rel="noopener">Открыть FunPay</a>
+    </div>
+  </section>
+
+  <!-- Шаблоны -->
+  <section class="panel" id="p-tpl" role="tabpanel" hidden>
+    <div class="chips" id="tKinds"></div>
+    <div id="tList" class="panel"></div>
+    <div class="card" id="tForm">
+      <h2 id="tFormTitle">Новый шаблон</h2>
+      <div class="row">
+        <label class="grow" for="tKind">Тип
+          <select id="tKind"><option>Лот</option><option>Ответ</option><option>Чат</option></select>
+        </label>
+        <label class="grow" for="tName">Название
+          <input id="tName" type="text" maxlength="80">
+        </label>
+      </div>
+      <label for="tText">Текст
+        <textarea id="tText"></textarea>
+      </label>
+      <p class="sub" id="tCount">0 символов</p>
+      <div class="row">
+        <button class="btn primary" id="tSave" type="button">Сохранить</button>
+        <button class="btn" id="tCancel" type="button" hidden>Отмена</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Перевод -->
+  <section class="panel" id="p-tr" role="tabpanel" hidden>
+    <div class="card">
+      <h2>Русский текст</h2>
+      <label for="trRu">Вставьте описание лота
+        <textarea id="trRu"></textarea>
+      </label>
+      <p class="sub" id="trCount">0 символов</p>
+      <a class="btn primary" id="trLink" href="https://translate.google.com/?sl=ru&tl=en&op=translate" target="_blank" rel="noopener">Открыть в Google Переводчике</a>
+      <p class="note">Перевод делает сам Google Переводчик в новой вкладке. Скопируйте оттуда результат и вставьте ниже. Очень длинный текст может не поместиться в ссылку, тогда вставьте его в переводчик вручную.</p>
+    </div>
+    <div class="card">
+      <h2>Английский текст</h2>
+      <label for="trEn">Результат перевода
+        <textarea id="trEn"></textarea>
+      </label>
+      <label for="trName">Название для шаблонов
+        <input id="trName" type="text" maxlength="70" placeholder="Например: Аккаунт, описание">
+      </label>
+      <div class="row">
+        <button class="btn" id="trCopy" type="button">Копировать английский</button>
+        <button class="btn primary" id="trSave" type="button">Сохранить RU и EN в шаблоны</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Цены -->
+  <section class="panel" id="p-calc" role="tabpanel" hidden>
+    <div class="card">
+      <h2>Комиссия</h2>
+      <div class="row">
+        <label class="grow" for="cComm">Комиссия FunPay, %
+          <input id="cComm" type="number" inputmode="decimal" min="0" max="99" step="any">
+        </label>
+        <label class="grow" for="cCur">Валюта
+          <input id="cCur" type="text" maxlength="4">
+        </label>
+      </div>
+      <p class="note">Укажите актуальную комиссию из вашего профиля или правил FunPay: она может меняться. Значение по умолчанию стоит для примера.</p>
+    </div>
+    <div class="card">
+      <h2>Какую цену поставить</h2>
+      <label for="cWant">Сколько хотите получить на руки
+        <input id="cWant" type="number" inputmode="decimal" min="0" step="any">
+      </label>
+      <div class="sub">Цена на сайте</div>
+      <div class="result" id="cPrice">—</div>
+    </div>
+    <div class="card">
+      <h2>Сколько получите</h2>
+      <label for="cSell">Цена лота на сайте
+        <input id="cSell" type="number" inputmode="decimal" min="0" step="any">
+      </label>
+      <div class="row">
+        <div class="grow"><div class="sub">На руки</div><div class="result" id="cNet">—</div></div>
+        <div class="grow"><div class="sub">Комиссия</div><div class="result" id="cFee">—</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Заказы -->
+  <section class="panel" id="p-ord" role="tabpanel" hidden>
+    <div class="stats" id="oStats"></div>
+    <div class="card">
+      <h2>Новый заказ</h2>
+      <label for="oItem">Что продали
+        <input id="oItem" type="text" maxlength="100">
+      </label>
+      <div class="row">
+        <label class="grow" for="oPrice">Цена
+          <input id="oPrice" type="number" inputmode="decimal" min="0" step="any">
+        </label>
+        <label class="grow" for="oCost">Ваши затраты
+          <input id="oCost" type="number" inputmode="decimal" min="0" step="any" value="0">
+        </label>
+        <label class="grow" for="oStatus">Статус
+          <select id="oStatus"><option>Ожидает</option><option>Выполнен</option><option>Возврат</option></select>
+        </label>
+      </div>
+      <button class="btn primary" id="oAdd" type="button">Добавить</button>
+    </div>
+    <div id="oList" class="panel"></div>
+    <div class="row"><button class="btn" id="oCsv" type="button">Копировать таблицу (CSV)</button></div>
+  </section>
+</div>
+<div class="ring" id="ring" role="alertdialog" aria-live="assertive" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- storage (works even if the browser blocks it) ---------- */
+  var mem = {};
+  function load(k, d) {
+    try { var v = localStorage.getItem(k); if (v != null) return JSON.parse(v); } catch (e) {}
+    return (k in mem) ? mem[k] : d;
+  }
+  function save(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  var toastT;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+  function copyText(text, okMsg) {
+    function fallback() {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      toast(ok ? (okMsg || 'Скопировано') : 'Не удалось скопировать: выделите текст вручную');
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { toast(okMsg || 'Скопировано'); }, fallback);
+      } else fallback();
+    } catch (e) { fallback(); }
+  }
+  function h(tag, cls, text) {
+    var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e;
+  }
+  function btn(text, cls, fn) {
+    var b = h('button', 'btn ' + (cls || ''), text); b.type = 'button'; b.addEventListener('click', fn); return b;
+  }
+  function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDur(ms) {
+    var s = Math.floor(Math.abs(ms) / 1000), hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+    return pad(hh) + ':' + pad(mm) + ':' + pad(ss);
+  }
+  function money(n, cur) {
+    if (!isFinite(n)) return '—';
+    return (Math.round(n * 100) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' + cur;
+  }
+
+  /* ---------- tabs ---------- */
+  var TABS = [['rem', 'Таймеры'], ['tpl', 'Шаблоны'], ['tr', 'Перевод'], ['calc', 'Цены'], ['ord', 'Заказы']];
+  var tabsEl = $('tabs');
+  function showTab(id) {
+    TABS.forEach(function (t) {
+      $('p-' + t[0]).hidden = t[0] !== id;
+      var b = $('tab-' + t[0]); b.setAttribute('aria-selected', t[0] === id ? 'true' : 'false');
+    });
+    save('tab', id);
+  }
+  TABS.forEach(function (t) {
+    var b = h('button', 'tab', t[1]); b.type = 'button'; b.id = 'tab-' + t[0]; b.setAttribute('role', 'tab');
+    b.addEventListener('click', function () { showTab(t[0]); });
+    tabsEl.appendChild(b);
+  });
+
+  /* ---------- shared settings ---------- */
+  var S = load('settings', { comm: 10, cur: '₽' });
+
+  /* ---------- timers ---------- */
+  var ST = load('snd', { vol: 90, tone: 'alarm', vib: true, max: 0, keep: false });
+  var TM = load('timers', [{ id: 1, name: 'Поднять лоты', interval: 240, running: false, startedAt: 0, snoozeUntil: 0, repeat: true, log: [] }]);
+  var audioCtx = null, wake = null, keepAudio = null, ringKey = '', vibN = 0;
+  var snd = { master: null, nodes: [], until: 0, on: false, started: 0, silenced: false, test: false };
+  var notified = {}, editing = null, confirmId = null, timeEls = {};
+
+  function saveTM() { save('timers', TM); }
+  function saveST() { save('snd', ST); }
+  function today(ts) { return new Date(ts).toDateString() === new Date().toDateString(); }
+  function dueAt(t) { return Math.max(t.startedAt + t.interval * 60000, t.snoozeUntil || 0); }
+  function isDue(t) { return t.running && Date.now() >= dueAt(t); }
+  function fmtInterval(m) {
+    if (m % 60 === 0) return (m / 60) + ' ч';
+    if (m > 60) return Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин';
+    return m + ' мин';
+  }
+
+  /* --- sound --- */
+  function ensureAudio() {
+    try {
+      if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+  function beepAt(t, f, d, type, gain) {
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+    g.gain.setValueAtTime(gain, Math.max(t + 0.011, t + d - 0.02)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(snd.master); o.start(t); o.stop(t + d + 0.02); snd.nodes.push(o);
+  }
+  function addPattern(t) {
+    var tone = ST.tone, i;
+    if (tone === 'siren') {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(600, t); o.frequency.linearRampToValueAtTime(1300, t + 0.6); o.frequency.linearRampToValueAtTime(600, t + 1.2);
+      g.gain.setValueAtTime(0.7, t); o.connect(g); g.connect(snd.master); o.start(t); o.stop(t + 1.2); snd.nodes.push(o);
+    } else if (tone === 'bell') {
+      for (i = 0; i < 2; i++) { beepAt(t + i * 0.55, 880, 0.5, 'sine', 0.9); beepAt(t + i * 0.55, 1320, 0.5, 'sine', 0.5); }
+    } else if (tone === 'radar') {
+      for (i = 0; i < 4; i++) beepAt(t + i * 0.3, 1800, 0.1, 'square', 0.8);
+    } else {
+      for (i = 0; i < 4; i++) beepAt(t + i * 0.2, 1000, 0.12, 'square', 0.85);
+    }
+  }
+  function schedule(sec) {
+    if (!audioCtx || !snd.master) return;
+    var t0 = Math.max(snd.until, audioCtx.currentTime + 0.05), n = Math.ceil(sec / 1.2);
+    for (var i = 0; i < n; i++) addPattern(t0 + i * 1.2);
+    snd.until = t0 + n * 1.2;
+  }
+  function startSound(testMode) {
+    ensureAudio(); if (!audioCtx || snd.on) return;
+    try {
+      var g = audioCtx.createGain(), c = audioCtx.createDynamicsCompressor();
+      g.gain.value = ST.vol / 100; g.connect(c); c.connect(audioCtx.destination);
+      snd.master = g; snd.on = true; snd.until = 0; snd.started = Date.now(); snd.nodes = [];
+      schedule(testMode ? 4 : 60);
+    } catch (e) { snd.on = false; }
+  }
+  function stopSound() {
+    if (!snd.on) return;
+    snd.nodes.forEach(function (o) { try { o.stop(); } catch (e) {} });
+    snd.nodes = [];
+    try { if (snd.master) snd.master.disconnect(); } catch (e) {}
+    snd.master = null; snd.on = false; snd.until = 0;
+  }
+
+  /* --- notifications / keep-alive --- */
+  function notify(t) {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      var reg = (navigator.serviceWorker && navigator.serviceWorker.getRegistration) ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
+      reg.then(function (r) {
+        if (r && r.showNotification) r.showNotification('Сработал таймер', { body: t.name, tag: 't' + t.id, renotify: true, requireInteraction: true, vibrate: [400, 200, 400, 200, 400] });
+        else new Notification('Сработал таймер', { body: t.name });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function silentWav() {
+    var rate = 8000, n = rate, b = new Uint8Array(44 + n), i;
+    function w(o, str) { for (var k = 0; k < str.length; k++) b[o + k] = str.charCodeAt(k); }
+    function u32(o, v) { b[o] = v & 255; b[o + 1] = (v >> 8) & 255; b[o + 2] = (v >> 16) & 255; b[o + 3] = (v >> 24) & 255; }
+    function u16(o, v) { b[o] = v & 255; b[o + 1] = (v >> 8) & 255; }
+    w(0, 'RIFF'); u32(4, 36 + n); w(8, 'WAVE'); w(12, 'fmt '); u32(16, 16); u16(20, 1); u16(22, 1); u32(24, rate); u32(28, rate); u16(32, 1); u16(34, 8);
+    w(36, 'data'); u32(40, n); for (i = 44; i < 44 + n; i++) b[i] = 128;
+    var str2 = ''; for (i = 0; i < b.length; i++) str2 += String.fromCharCode(b[i]);
+    return 'data:audio/wav;base64,' + btoa(str2);
+  }
+  function setKeepLabel() { $('rKeep').textContent = 'Удержание в фоне: ' + (keepAudio && !keepAudio.paused ? 'вкл' : 'выкл'); }
+  function startKeep() {
+    try {
+      if (!keepAudio) { keepAudio = new Audio(silentWav()); keepAudio.loop = true; keepAudio.volume = 0.05; }
+      keepAudio.play().then(function () {
+        setKeepLabel();
+        try { if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Таймеры FunPay', artist: 'Работают в фоне' }); } catch (e) {}
+      }, function () { setKeepLabel(); toast('Нажмите кнопку ещё раз'); });
+    } catch (e) { toast('Недоступно в этом браузере'); }
+  }
+  function stopKeep() { try { if (keepAudio) keepAudio.pause(); } catch (e) {} setKeepLabel(); }
+
+  /* --- timer actions --- */
+  function startT(t) { ensureAudio(); t.running = true; t.startedAt = Date.now(); t.snoozeUntil = 0; delete notified[t.id]; saveTM(); renderTimers(); tick(); }
+  function stopT(t) { t.running = false; t.snoozeUntil = 0; delete notified[t.id]; saveTM(); renderTimers(); tick(); }
+  function ackT(t) {
+    t.log.push(Date.now()); t.log = t.log.slice(-200); delete notified[t.id]; t.snoozeUntil = 0;
+    if (t.repeat) t.startedAt = Date.now(); else t.running = false;
+    saveTM(); renderTimers(); tick();
+  }
+  function snoozeT(t) { t.snoozeUntil = Date.now() + 5 * 60000; delete notified[t.id]; saveTM(); renderTimers(); tick(); }
+  function nextTid() { return TM.reduce(function (m, t) { return Math.max(m, t.id); }, 0) + 1; }
+
+  function clockHref(t) {
+    var sec = t.running ? Math.ceil((dueAt(t) - Date.now()) / 1000) : t.interval * 60;
+    sec = Math.min(Math.max(sec, 1), 86400);
+    return 'intent:#Intent;action=android.intent.action.SET_TIMER;i.android.intent.extra.alarm.LENGTH=' + sec +
+      ';S.android.intent.extra.alarm.MESSAGE=' + encodeURIComponent(t.name) + ';B.android.intent.extra.alarm.SKIP_UI=true;end';
+  }
+
+  /* --- rendering --- */
+  function editorFor(t) {
+    var box = h('div', 'panel'), row = h('div', 'row');
+    var nameI = document.createElement('input'); nameI.type = 'text'; nameI.maxLength = 40; nameI.value = t.name;
+    var valI = document.createElement('input'); valI.type = 'number'; valI.min = '1'; valI.step = 'any'; valI.setAttribute('inputmode', 'decimal');
+    valI.value = t.interval % 60 === 0 ? t.interval / 60 : t.interval;
+    var unitS = document.createElement('select');
+    [['1', 'минут'], ['60', 'часов']].forEach(function (u) { var o = h('option', null, u[1]); o.value = u[0]; unitS.appendChild(o); });
+    unitS.value = t.interval % 60 === 0 ? '60' : '1';
+    var rep = document.createElement('input'); rep.type = 'checkbox'; rep.checked = t.repeat; rep.style.width = 'auto';
+    var l1 = h('label', 'grow', 'Название'); l1.appendChild(nameI);
+    var l2 = h('label', 'grow', 'Интервал'); l2.appendChild(valI);
+    var l3 = h('label', 'grow', 'Единица'); l3.appendChild(unitS);
+    row.appendChild(l1); row.appendChild(l2); row.appendChild(l3); box.appendChild(row);
+    var l4 = h('label', null, ' Запускать заново после выключения сигнала'); l4.style.cssText = 'flex-direction:row;align-items:center;gap:8px;font-size:.92rem;color:var(--fg)';
+    l4.insertBefore(rep, l4.firstChild); box.appendChild(l4);
+    var r2 = h('div', 'row');
+    r2.appendChild(btn('Сохранить', 'primary sm', function () {
+      var v = num(valI.value), u = num(unitS.value);
+      if (!(v > 0)) { toast('Укажите интервал'); return; }
+      t.name = nameI.value.trim() || 'Таймер'; t.interval = Math.max(1, Math.round(v * u)); t.repeat = rep.checked;
+      editing = null; saveTM(); renderTimers(); tick(); toast('Сохранено');
+    }));
+    r2.appendChild(btn('Отмена', 'sm', function () { editing = null; renderTimers(); }));
+    box.appendChild(r2);
+    return box;
+  }
+  function renderTimers() {
+    var box = $('tmList'); box.textContent = ''; timeEls = {};
+    if (!TM.length) { box.appendChild(h('div', 'empty', 'Таймеров нет. Добавьте первый ниже.')); return; }
+    TM.forEach(function (t) {
+      var card = h('div', 'card'), head = h('div', 'head');
+      head.appendChild(h('h2', null, t.name));
+      head.appendChild(h('span', 'pill', fmtInterval(t.interval) + (t.repeat ? ' · повтор' : '')));
+      card.appendChild(head);
+      var state = h('div', 'state'), time = h('div', 'tm-time');
+      card.appendChild(state); card.appendChild(time);
+      var row = h('div', 'row');
+      row.appendChild(t.running ? btn('Стоп', 'sm', function () { stopT(t); }) : btn('Старт', 'primary sm', function () { startT(t); }));
+      row.appendChild(btn('Заново', 'sm', function () { startT(t); }));
+      var link = h('a', 'btn sm', 'В Часы телефона'); link.rel = 'noopener'; row.appendChild(link);
+      row.appendChild(btn('Изменить', 'sm', function () { editing = (editing === t.id) ? null : t.id; renderTimers(); }));
+      if (confirmId === t.id) {
+        row.appendChild(btn('Точно удалить', 'sm danger', function () { TM = TM.filter(function (x) { return x.id !== t.id; }); confirmId = null; saveTM(); renderTimers(); tick(); }));
+        row.appendChild(btn('Отмена', 'sm', function () { confirmId = null; renderTimers(); }));
+      } else row.appendChild(btn('Удалить', 'sm danger', function () { confirmId = t.id; renderTimers(); }));
+      card.appendChild(row);
+      if (editing === t.id) card.appendChild(editorFor(t));
+      var n = t.log.filter(today).length;
+      if (n) card.appendChild(h('p', 'sub', 'Выключено сегодня: ' + n));
+      timeEls[t.id] = { time: time, state: state, link: link };
+      box.appendChild(card);
+    });
+    updateTimes();
+  }
+  function updateTimes() {
+    TM.forEach(function (t) {
+      var r = timeEls[t.id]; if (!r) return;
+      if (!t.running) { r.time.textContent = fmtDur(t.interval * 60000); r.time.className = 'tm-time'; r.state.textContent = 'Остановлен'; r.state.className = 'state'; }
+      else {
+        var left = dueAt(t) - Date.now();
+        if (left > 0) { r.time.textContent = fmtDur(left); r.time.className = 'tm-time';
+          r.state.textContent = 'Сработает в ' + new Date(dueAt(t)).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); r.state.className = 'state on'; }
+        else { r.time.textContent = '−' + fmtDur(left); r.time.className = 'tm-time due'; r.state.textContent = 'Сработал'; r.state.className = 'state due'; }
+      }
+      r.link.href = clockHref(t);
+    });
+  }
+  function renderRing(due) {
+    var el = $('ring'), key = due.map(function (t) { return t.id; }).join(',');
+    if (!due.length) { el.hidden = true; el.textContent = ''; ringKey = ''; return; }
+    el.hidden = false;
+    if (key === ringKey) return;
+    ringKey = key; el.textContent = '';
+    el.appendChild(h('h2', null, due.length > 1 ? 'Сработали таймеры' : 'Сработал таймер'));
+    due.forEach(function (t) {
+      var it = h('div', 'item'); it.appendChild(h('b', null, t.name));
+      var r = h('div', 'row');
+      r.appendChild(btn('Выключить', '', function () { ackT(t); }));
+      r.appendChild(btn('Отложить на 5 мин', '', function () { snoozeT(t); }));
+      it.appendChild(r); el.appendChild(it);
+    });
+    if (due.length > 1) { var all = btn('Выключить все', '', function () { TM.filter(isDue).forEach(ackT); }); el.appendChild(all); }
+  }
+
+  /* --- main loop --- */
+  function tick() {
+    var due = TM.filter(isDue);
+    updateTimes(); renderRing(due);
+    due.forEach(function (t) { if (!notified[t.id]) { notified[t.id] = true; notify(t); } });
+    if (due.length) {
+      if (!snd.on && !snd.silenced) startSound(false);
+      if (snd.on && ST.max > 0 && Date.now() - snd.started > ST.max * 60000) { stopSound(); snd.silenced = true; }
+      if (ST.vib && (vibN++ % 3 === 0)) { try { if (navigator.vibrate) navigator.vibrate([500, 200, 500]); } catch (e) {} }
+    } else if (!snd.test) { stopSound(); snd.silenced = false; vibN = 0; }
+    if (snd.on && !snd.test && audioCtx && snd.until - audioCtx.currentTime < 30) schedule(60);
+  }
+
+  /* --- controls --- */
+  var PRESETS = [[15, '15 мин'], [30, '30 мин'], [60, '1 ч'], [120, '2 ч'], [240, '4 ч'], [360, '6 ч']];
+  (function () {
+    var box = $('nPresets');
+    PRESETS.forEach(function (p) {
+      var c = h('button', 'chip', p[1]); c.type = 'button';
+      c.addEventListener('click', function () {
+        if (p[0] % 60 === 0) { $('nVal').value = p[0] / 60; $('nUnit').value = '60'; } else { $('nVal').value = p[0]; $('nUnit').value = '1'; }
+      });
+      box.appendChild(c);
+    });
+  })();
+  $('nAdd').addEventListener('click', function () {
+    var v = num($('nVal').value), u = num($('nUnit').value);
+    if (!(v > 0)) { toast('Укажите интервал'); return; }
+    ensureAudio();
+    TM.push({ id: nextTid(), name: $('nName').value.trim() || 'Таймер', interval: Math.max(1, Math.round(v * u)), running: true, startedAt: Date.now(), snoozeUntil: 0, repeat: $('nRepeat').checked, log: [] });
+    $('nName').value = ''; saveTM(); renderTimers(); tick(); toast('Таймер запущен');
+  });
+  $('sVol').value = ST.vol; $('sVolV').textContent = ST.vol + '%'; $('sTone').value = ST.tone; $('sMax').value = String(ST.max); $('sVib').checked = !!ST.vib;
+  $('sVol').addEventListener('input', function () { ST.vol = num($('sVol').value); $('sVolV').textContent = ST.vol + '%'; saveST(); if (snd.master) snd.master.gain.value = ST.vol / 100; });
+  $('sTone').addEventListener('change', function () { ST.tone = $('sTone').value; saveST(); });
+  $('sMax').addEventListener('change', function () { ST.max = num($('sMax').value); saveST(); });
+  $('sVib').addEventListener('change', function () { ST.vib = $('sVib').checked; saveST(); });
+  $('sTest').addEventListener('click', function () {
+    ensureAudio();
+    if (snd.on) { toast('Сигнал уже звучит'); return; }
+    snd.test = true; startSound(true);
+    try { if (ST.vib && navigator.vibrate) navigator.vibrate([500, 200, 500]); } catch (e) {}
+    setTimeout(function () { snd.test = false; if (!TM.some(isDue)) stopSound(); }, 3200);
+  });
+  $('rNotif').addEventListener('click', function () {
+    try {
+      if (!('Notification' in window)) { toast('Уведомления тут не поддерживаются'); return; }
+      Notification.requestPermission().then(function (p) { toast(p === 'granted' ? 'Уведомления включены' : 'Уведомления не разрешены'); });
+    } catch (e) { toast('Уведомления тут недоступны'); }
+  });
+  $('rWake').addEventListener('click', function () {
+    try {
+      if (wake) { wake.release(); wake = null; $('rWake').textContent = 'Не гасить экран: выкл'; return; }
+      if (!navigator.wakeLock) { toast('Эта функция недоступна'); return; }
+      navigator.wakeLock.request('screen').then(function (w) {
+        wake = w; $('rWake').textContent = 'Не гасить экран: вкл';
+        w.addEventListener('release', function () { wake = null; $('rWake').textContent = 'Не гасить экран: выкл'; });
+      }, function () { toast('Не удалось включить'); });
+    } catch (e) { toast('Не удалось включить'); }
+  });
+  $('rKeep').addEventListener('click', function () {
+    ensureAudio();
+    if (keepAudio && !keepAudio.paused) { ST.keep = false; saveST(); stopKeep(); } else { ST.keep = true; saveST(); startKeep(); }
+  });
+  document.addEventListener('click', function () { ensureAudio(); if (ST.keep && (!keepAudio || keepAudio.paused)) startKeep(); });
+  document.addEventListener('visibilitychange', tick);
+  setInterval(tick, 1000);
+  renderTimers(); tick();
+
+  /* ---------- templates ---------- */
+  var T = load('tpls', [
+    { id: 1, kind: 'Чат', name: 'Приветствие (пример)', text: 'Здравствуйте! Подскажите, пожалуйста, какой товар вас интересует? Отвечу в течение нескольких минут.' },
+    { id: 2, kind: 'Ответ', name: 'Выдача заказа (пример)', text: 'Спасибо за покупку! Данные отправил в чат. Если всё в порядке, подтвердите, пожалуйста, получение заказа на сайте и оставьте отзыв.' },
+    { id: 3, kind: 'Лот', name: 'Описание лота (пример)', text: 'Что входит: ...\nУсловия: ...\nВыдача: сразу после оплаты.\nЕсли есть вопросы, пишите в чат.' }
+  ]);
+  var tKind = 'Все', tEdit = null;
+  function renderKinds() {
+    var box = $('tKinds'); box.textContent = '';
+    ['Все', 'Лот', 'Ответ', 'Чат'].forEach(function (k) {
+      var c = h('button', 'chip', k); c.type = 'button'; c.setAttribute('aria-pressed', tKind === k ? 'true' : 'false');
+      c.addEventListener('click', function () { tKind = k; renderKinds(); renderTpl(); }); box.appendChild(c);
+    });
+  }
+  var confirmDel = null;
+  function renderTpl() {
+    var list = $('tList'); list.textContent = '';
+    var items = T.filter(function (t) { return tKind === 'Все' || t.kind === tKind; });
+    if (!items.length) { list.appendChild(h('div', 'empty', 'Здесь пока пусто. Добавьте шаблон ниже.')); return; }
+    items.forEach(function (t) {
+      var card = h('div', 'card'), head = h('div', 'head');
+      var title = h('h2', null, t.name); head.appendChild(title); head.appendChild(h('span', 'pill', t.kind)); card.appendChild(head);
+      var body = h('div', 'tpl', t.text); card.appendChild(body);
+      var row = h('div', 'row');
+      row.appendChild(btn('Копировать', 'primary sm', function () { copyText(t.text); }));
+      if (t.text.length > 160 || t.text.split('\n').length > 4) row.appendChild(btn('Развернуть', 'sm', function () { body.classList.toggle('open'); }));
+      row.appendChild(btn('Изменить', 'sm', function () { startEdit(t); }));
+      if (confirmDel === t.id) {
+        row.appendChild(btn('Точно удалить', 'sm danger', function () { T = T.filter(function (x) { return x.id !== t.id; }); confirmDel = null; save('tpls', T); renderTpl(); }));
+        row.appendChild(btn('Отмена', 'sm', function () { confirmDel = null; renderTpl(); }));
+      } else row.appendChild(btn('Удалить', 'sm danger', function () { confirmDel = t.id; renderTpl(); }));
+      card.appendChild(row); list.appendChild(card);
+    });
+  }
+  function startEdit(t) {
+    tEdit = t.id; $('tFormTitle').textContent = 'Изменить шаблон'; $('tKind').value = t.kind; $('tName').value = t.name; $('tText').value = t.text;
+    $('tCancel').hidden = false; updTCount(); $('tForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function resetForm() { tEdit = null; $('tFormTitle').textContent = 'Новый шаблон'; $('tName').value = ''; $('tText').value = ''; $('tCancel').hidden = true; updTCount(); }
+  function updTCount() { $('tCount').textContent = $('tText').value.length + ' символов'; }
+  function nextId() { return T.reduce(function (m, t) { return Math.max(m, t.id); }, 0) + 1; }
+  $('tText').addEventListener('input', updTCount);
+  $('tCancel').addEventListener('click', resetForm);
+  $('tSave').addEventListener('click', function () {
+    var name = $('tName').value.trim(), text = $('tText').value;
+    if (!name || !text.trim()) { toast('Заполните название и текст'); return; }
+    if (tEdit != null) { T.forEach(function (t) { if (t.id === tEdit) { t.kind = $('tKind').value; t.name = name; t.text = text; } }); }
+    else T.push({ id: nextId(), kind: $('tKind').value, name: name, text: text });
+    save('tpls', T); resetForm(); renderTpl(); toast('Сохранено');
+  });
+  renderKinds(); renderTpl();
+
+  /* ---------- translation ---------- */
+  function updTr() {
+    var v = $('trRu').value; $('trCount').textContent = v.length + ' символов';
+    $('trLink').href = 'https://translate.google.com/?sl=ru&tl=en&op=translate&text=' + encodeURIComponent(v.slice(0, 4000));
+  }
+  $('trRu').addEventListener('input', updTr);
+  $('trCopy').addEventListener('click', function () { if ($('trEn').value) copyText($('trEn').value, 'Английский текст скопирован'); else toast('Сначала вставьте перевод'); });
+  $('trSave').addEventListener('click', function () {
+    var name = $('trName').value.trim(), ru = $('trRu').value, en = $('trEn').value;
+    if (!name || (!ru.trim() && !en.trim())) { toast('Нужны название и хотя бы один текст'); return; }
+    if (ru.trim()) T.push({ id: nextId(), kind: 'Лот', name: name + ' · RU', text: ru });
+    if (en.trim()) T.push({ id: nextId(), kind: 'Лот', name: name + ' · EN', text: en });
+    save('tpls', T); renderTpl(); toast('Добавлено в шаблоны');
+  });
+  updTr();
+
+  /* ---------- price calculator ---------- */
+  function k() { return 1 - Math.min(Math.max(S.comm, 0), 99) / 100; }
+  function calc() {
+    var want = num($('cWant').value), sell = num($('cSell').value), cur = S.cur || '';
+    $('cPrice').textContent = want >= 0 ? money(Math.ceil(want / k() * 100) / 100, cur) : '—';
+    if (sell >= 0) { $('cNet').textContent = money(sell * k(), cur); $('cFee').textContent = money(sell - sell * k(), cur); }
+    else { $('cNet').textContent = '—'; $('cFee').textContent = '—'; }
+  }
+  $('cComm').value = S.comm; $('cCur').value = S.cur;
+  $('cComm').addEventListener('input', function () { var v = num($('cComm').value); if (v >= 0) { S.comm = v; save('settings', S); calc(); renderOrders(); } });
+  $('cCur').addEventListener('input', function () { S.cur = $('cCur').value; save('settings', S); calc(); renderOrders(); });
+  $('cWant').addEventListener('input', calc); $('cSell').addEventListener('input', calc);
+  calc();
+
+  /* ---------- orders ---------- */
+  var O = load('orders', []);
+  function ordNet(o) { return o.status === 'Выполнен' ? o.price * k() - o.cost : 0; }
+  function renderOrders() {
+    var cur = S.cur || '', done = O.filter(function (o) { return o.status === 'Выполнен'; });
+    var pend = O.filter(function (o) { return o.status === 'Ожидает'; });
+    var gross = done.reduce(function (s, o) { return s + o.price; }, 0);
+    var profit = done.reduce(function (s, o) { return s + ordNet(o); }, 0);
+    var st = $('oStats'); st.textContent = '';
+    [['Выполнено', String(done.length)], ['Ожидает', String(pend.length)], ['Оборот', money(gross, cur)], ['Прибыль', money(profit, cur)]].forEach(function (p) {
+      var d = h('div', 'stat'); d.appendChild(h('b', null, p[1])); d.appendChild(h('span', null, p[0])); st.appendChild(d);
+    });
+    var list = $('oList'); list.textContent = '';
+    if (!O.length) { list.appendChild(h('div', 'empty', 'Заказов пока нет. Добавьте первый выше.')); return; }
+    O.slice().reverse().forEach(function (o) {
+      var card = h('div', 'card order');
+      card.appendChild(h('b', null, o.item));
+      var pr = h('span', ordNet(o) >= 0 ? 'pos' : 'neg', money(ordNet(o), cur)); card.appendChild(pr);
+      var meta = h('div', 'meta');
+      meta.appendChild(h('span', 'sub', o.date + ' · цена ' + money(o.price, cur) + ' · затраты ' + money(o.cost, cur)));
+      var sel = document.createElement('select'); sel.style.width = 'auto';
+      ['Ожидает', 'Выполнен', 'Возврат'].forEach(function (s) { var op = h('option', null, s); if (s === o.status) op.selected = true; sel.appendChild(op); });
+      sel.addEventListener('change', function () { o.status = sel.value; save('orders', O); renderOrders(); });
+      meta.appendChild(sel);
+      meta.appendChild(btn('Удалить', 'sm danger', function () { O = O.filter(function (x) { return x !== o; }); save('orders', O); renderOrders(); }));
+      card.appendChild(meta); list.appendChild(card);
+    });
+  }
+  $('oAdd').addEventListener('click', function () {
+    var item = $('oItem').value.trim(), price = num($('oPrice').value), cost = num($('oCost').value);
+    if (!item || !(price >= 0)) { toast('Укажите, что продали, и цену'); return; }
+    O.push({ date: new Date().toLocaleDateString('ru-RU'), item: item, price: price, cost: cost >= 0 ? cost : 0, status: $('oStatus').value });
+    save('orders', O); $('oItem').value = ''; $('oPrice').value = ''; $('oCost').value = '0'; renderOrders(); toast('Добавлено');
+  });
+  $('oCsv').addEventListener('click', function () {
+    if (!O.length) { toast('Таблица пуста'); return; }
+    var q = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
+    var rows = ['дата,товар,цена,затраты,статус,прибыль'].concat(O.map(function (o) {
+      return [o.date, q(o.item), o.price, o.cost, o.status, Math.round(ordNet(o) * 100) / 100].join(',');
+    }));
+    copyText(rows.join('\n'), 'Таблица скопирована');
+  });
+  renderOrders();
+
+  showTab(load('tab', 'rem'));
+})();
+</script>
+
+<script>
+try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js"); } catch (e) {}
+</script>
+</body>
+</html>
